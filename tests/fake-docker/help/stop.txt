@@ -1,0 +1,6 @@
+Usage:  docker stop [OPTIONS] CONTAINER [CONTAINER...]
+
+Stop one or more running containers
+
+Options:
+  -t, --timeout int     Seconds to wait before killing the container

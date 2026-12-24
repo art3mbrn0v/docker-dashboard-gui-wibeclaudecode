@@ -1,0 +1,4 @@
+#!/bin/sh
+# Stand-in for tests: the Docker service has logged one error.
+echo 'time="2026-12-24T20:15:01.1+01:00" level=error msg="disk is broken" error="I/O error"'
+echo 'time="2026-12-24T20:16:01.1+01:00" level=info msg="something else"'

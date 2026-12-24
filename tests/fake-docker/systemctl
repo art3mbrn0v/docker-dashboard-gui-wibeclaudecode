@@ -1,0 +1,28 @@
+#!/bin/sh
+# Stands in for the systemd of the user: remembers what it was told and starts nothing.
+# Everything else goes to the real one.
+case "$1 $2" in
+  "--user list-timers")
+    printf '['
+    first=
+    for unit in $(cat "$DOCKER_CONFIG/enabled" 2>/dev/null); do
+      printf '%s{"next":4102484400000000,"unit":"%s"}' "$first" "$unit"
+      first=,
+    done
+    printf ']\n'
+    ;;
+  "--user "*)
+    printf '%s\n' "$*" >>"$DOCKER_CONFIG/systemctl"
+    touch "$DOCKER_CONFIG/enabled"
+    verb=$2
+    shift 2
+    case "$verb" in
+      enable) for unit; do echo "$unit" >>"$DOCKER_CONFIG/enabled"; done ;;
+      disable)
+        shift # --now
+        for unit; do sed -i "/^$unit\$/d" "$DOCKER_CONFIG/enabled"; done
+        ;;
+    esac
+    ;;
+  *) PATH=${PATH#*:} exec systemctl "$@" ;;
+esac

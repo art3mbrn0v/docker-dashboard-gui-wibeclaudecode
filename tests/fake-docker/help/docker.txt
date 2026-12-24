@@ -1,0 +1,20 @@
+Usage:  docker [OPTIONS] COMMAND
+
+A self-sufficient runtime for containers
+
+Common Commands:
+  run         Create and run a new container from an image
+  ps          List containers
+  pull        Download an image from a registry
+
+Management Commands:
+  compose*    Docker Compose
+  volume      Manage volumes
+
+Commands:
+  login       Authenticate to a registry
+  stop        Stop one or more running containers
+
+Global Options:
+  -H, --host string        Daemon socket to connect to
+  -D, --debug              Enable debug mode

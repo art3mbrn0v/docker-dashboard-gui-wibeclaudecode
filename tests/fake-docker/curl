@@ -1,0 +1,23 @@
+#!/bin/sh
+# A stand-in for curl that knows two pages of Docker Hub; it never opens a connection.
+for url; do :; done
+case "$url" in
+  *"/search?query=slow&"*)
+    sleep 1
+    echo '{"results":[]}'
+    ;;
+  *"/search?query=nginx&"*)
+    echo '{"results":[{"id":"library/nginx","type":"image","short_description":"Official build of Nginx.","star_count":21451,"rate_plans":[{"repositories":[{"pull_count":"1B+","is_official":true}]}],"logo_url":{"small":"https://www.gravatar.com/nginx.png"}}]}'
+    ;;
+  *"/repositories/library/nginx/tags?"*"name=alp")
+    echo '{"results":[{"name":"alpine","full_size":20000000,"last_updated":"2026-12-19T07:51:43Z","images":[{"architecture":"amd64"}]}]}'
+    ;;
+  *"/repositories/library/nginx/tags?"*)
+    echo '{"results":[{"name":"latest","full_size":75901261,"last_updated":"2026-12-19T07:51:43Z","images":[{"architecture":"amd64"},{"architecture":"arm64"}]},{"name":"alpine"}]}'
+    ;;
+  https://www.gravatar.com/nginx.png) base64 -d <<'PNG'
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==
+PNG
+    ;;
+  *) echo "fake curl: unexpected address: $url" >&2; exit 22 ;;
+esac

@@ -1,0 +1,44 @@
+# Sample containers for developing the window: one of each state worth showing.
+# Ports listen on this machine only; nothing starts again after a reboot.
+#
+#   docker compose -f dev/compose.yml up -d
+#   docker compose -f dev/compose.yml down -v     (removes the volume too)
+name: dsgui-dev
+
+services:
+  web:  # running and healthy
+    image: nginx:alpine
+    ports: ["127.0.0.1:18080:80"]
+    mem_limit: 64m
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 30s
+      start_period: 10s
+      start_interval: 1s
+
+  cache:  # running, no health check, keeps data in a named volume
+    image: redis:alpine
+    command: ["redis-server", "--save", "60", "1"]
+    ports: ["127.0.0.1:16379:6379"]
+    mem_limit: 64m
+    volumes: ["cache-data:/data"]
+
+  sick:  # running, but its health check always fails
+    image: busybox:stable
+    command: ["sleep", "infinity"]
+    init: true
+    mem_limit: 16m
+    healthcheck:
+      test: ["CMD", "false"]
+      interval: 30s
+      retries: 1
+      start_period: 1s
+      start_interval: 1s
+
+  crashed:  # stopped with an error
+    image: busybox:stable
+    command: ["sh", "-c", "echo 'sample failure' >&2; exit 3"]
+    mem_limit: 16m
+
+volumes:
+  cache-data:

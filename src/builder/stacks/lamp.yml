@@ -1,0 +1,72 @@
+# PHP pages on Apache, a MariaDB database, and phpMyAdmin to look into it.
+# Your pages belong in the folder www, the passwords are in the file .env.
+name: lamp
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM php:8.4-apache
+        RUN docker-php-ext-install mysqli pdo_mysql
+    ports:
+      - "127.0.0.1:8080:80"
+    volumes:
+      - ./www:/var/www/html:ro
+    environment:
+      - DB_HOST=db
+      - DB_NAME=app
+      - DB_USER=app
+      - DB_PASSWORD=${DB_PASSWORD:?}
+    networks:
+      - front
+      - back
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 256m
+    restart: unless-stopped
+
+  db:
+    image: mariadb:11.8
+    volumes:
+      - db-data:/var/lib/mysql
+    environment:
+      - MARIADB_DATABASE=app
+      - MARIADB_USER=app
+      - MARIADB_PASSWORD=${DB_PASSWORD:?}
+      - MARIADB_ROOT_PASSWORD=${DB_ROOT_PASSWORD:?}
+    networks:
+      - back
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    mem_limit: 512m
+    restart: unless-stopped
+
+  phpmyadmin:
+    image: phpmyadmin:5
+    ports:
+      - "127.0.0.1:8081:80"
+    environment:
+      - PMA_HOST=db
+    networks:
+      - front
+      - back
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 256m
+    restart: unless-stopped
+
+volumes:
+  db-data:
+
+networks:
+  front:
+  # Not connected to the outside.
+  back:
+    internal: true

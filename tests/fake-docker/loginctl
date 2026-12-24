@@ -1,0 +1,3 @@
+#!/bin/sh
+# Timers of the user stop when nobody is signed in.
+echo no

@@ -1,0 +1,53 @@
+# WordPress with its MariaDB database. The passwords are in the file .env.
+name: wordpress
+
+services:
+  site:
+    image: wordpress:6-apache
+    ports:
+      - "127.0.0.1:8080:80"
+    volumes:
+      - site-data:/var/www/html
+    environment:
+      - WORDPRESS_DB_HOST=db
+      - WORDPRESS_DB_NAME=app
+      - WORDPRESS_DB_USER=app
+      - WORDPRESS_DB_PASSWORD=${DB_PASSWORD:?}
+    networks:
+      - front
+      - back
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 512m
+    restart: unless-stopped
+
+  db:
+    image: mariadb:11.8
+    volumes:
+      - db-data:/var/lib/mysql
+    environment:
+      - MARIADB_DATABASE=app
+      - MARIADB_USER=app
+      - MARIADB_PASSWORD=${DB_PASSWORD:?}
+      - MARIADB_ROOT_PASSWORD=${DB_ROOT_PASSWORD:?}
+    networks:
+      - back
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    mem_limit: 512m
+    restart: unless-stopped
+
+volumes:
+  site-data:
+  db-data:
+
+networks:
+  front:
+  # Not connected to the outside.
+  back:
+    internal: true

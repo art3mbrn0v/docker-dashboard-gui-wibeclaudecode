@@ -1,0 +1,37 @@
+# cargo-deny: what may enter this project's dependency tree.
+# Run through tools/check.sh; the tool's version is pinned there.
+
+[graph]
+targets = ["x86_64-unknown-linux-gnu"]
+
+[advisories]
+# Any crate with a RustSec advisory (vulnerable or unmaintained) fails the check;
+# an exception needs a line here with the advisory id and the reason.
+yanked = "deny"
+ignore = []
+
+[licenses]
+# Permissive licenses only, and only those actually in the tree (cargo-deny warns about
+# unused entries). Our own crates are private (publish = false) and not checked.
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "MIT",
+    "Unicode-3.0",
+]
+confidence-threshold = 0.93
+
+[licenses.private]
+ignore = true
+
+[bans]
+# Two versions of one crate are allowed but shown; a wildcard version is never allowed,
+# except for our own crates, which are referred to by path and never published.
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

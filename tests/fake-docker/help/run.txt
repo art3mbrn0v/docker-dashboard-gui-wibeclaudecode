@@ -1,0 +1,23 @@
+Usage:  docker run [OPTIONS] IMAGE [COMMAND] [ARG...]
+
+Create and run a new container from an image
+
+Aliases:
+  docker container run, docker run
+
+Options:
+      --add-host list                    Add a custom host-to-IP mapping
+                                         (host:ip)
+  -d, --detach                           Run container in background and
+                                         print container ID
+  -e, --env list                         Set environment variables
+  -i, --interactive                      Keep STDIN open even if not attached
+      --cap-add list                     Add Linux capabilities
+      --name string                      Assign a name to the container
+      --privileged                       Give extended privileges to this
+                                         container
+  -p, --publish list                     Publish a container's port(s) to the
+                                         host
+      --rm                               Automatically remove the container
+  -t, --tty                              Allocate a pseudo-TTY
+  -v, --volume list                      Bind mount a volume

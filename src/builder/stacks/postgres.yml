@@ -1,0 +1,46 @@
+# A PostgreSQL database, and Adminer to look into it. The password is in the file .env.
+name: postgres
+
+services:
+  adminer:
+    image: adminer:5
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      - ADMINER_DEFAULT_SERVER=db
+    networks:
+      - front
+      - back
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 128m
+    restart: unless-stopped
+
+  db:
+    image: postgres:18
+    volumes:
+      - db-data:/var/lib/postgresql
+    environment:
+      - POSTGRES_DB=app
+      - POSTGRES_USER=app
+      - POSTGRES_PASSWORD=${DB_PASSWORD:?}
+    networks:
+      - back
+    healthcheck:
+      test: ["CMD", "pg_isready", "--username=app", "--dbname=app"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    mem_limit: 512m
+    restart: unless-stopped
+
+volumes:
+  db-data:
+
+networks:
+  front:
+  # Not connected to the outside.
+  back:
+    internal: true

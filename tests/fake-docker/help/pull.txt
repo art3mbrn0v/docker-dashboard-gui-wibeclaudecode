@@ -1,0 +1,6 @@
+Usage:  docker pull [OPTIONS] NAME[:TAG|@DIGEST]
+
+Download an image from a registry
+
+Options:
+  -q, --quiet           Suppress verbose output

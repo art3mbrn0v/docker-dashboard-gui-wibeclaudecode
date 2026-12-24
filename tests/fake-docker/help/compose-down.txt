@@ -1,0 +1,7 @@
+Usage:  docker compose down [OPTIONS] [SERVICES]
+
+Stop and remove containers, networks
+
+Options:
+      --rmi string       Remove images used by services
+  -v, --volumes          Remove named volumes

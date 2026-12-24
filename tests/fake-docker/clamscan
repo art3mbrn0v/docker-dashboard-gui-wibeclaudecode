@@ -1,0 +1,11 @@
+#!/bin/sh
+# Stands in for ClamAV: finds only files with the name "harmful".
+if [ "$1" = --version ]; then
+  echo "ClamAV 0.0.0/1/Thu Dec 24 07:26:25 2026"
+  exit 0
+fi
+while [ "$1" != -- ]; do shift; done
+found=$(find "$2" -name harmful)
+[ -n "$found" ] || exit 0
+echo "$found: Test.Signature FOUND"
+exit 1

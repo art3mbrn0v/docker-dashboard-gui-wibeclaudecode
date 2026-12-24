@@ -1,0 +1,252 @@
+#!/bin/sh
+# A stand-in for docker with fixed answers; it never talks to the real one.
+# FAKE_DOCKER chooses how it misbehaves, see tests/fake_docker.rs.
+stuck() { exec sleep 60; }
+
+case "${FAKE_DOCKER:-}" in
+  slow) sleep 2 ;;
+  stuck) stuck ;;
+  no-sizes) [ "$1 $3" = "system -v" ] || [ "$1 $3" = "system --format" ] && stuck ;;
+  actions) [ "$1" = restart ] && stuck ;;
+  breaks-later) [ -e "$FAKE_DOCKER_SWITCH" ] && stuck ;;
+esac
+
+# What the assistant of the terminal asks: help texts and what may follow.
+for last; do :; done
+if [ "$last" = --help ]; then
+  name=$(printf '%s-' "$@")
+  [ "$#" = 1 ] && name=docker---help-
+  cat "${0%/*}/help/${name%---help-}.txt"
+  exit
+fi
+if [ "$1" = __complete ]; then
+  printf '%s\n' "$*" >>"$DOCKER_CONFIG/completed"
+  case "$2" in
+    run) printf 'busybox:stable\nnginx:alpine\n' ;;
+    stop) printf 'web\n' ;;
+  esac
+  echo ":4"
+  exit
+fi
+
+# Actions. The switch file means that "web" is stopped.
+case "$1 $2" in
+  "rm web1") touch "$FAKE_DOCKER_SWITCH-removed"; exit 0 ;;
+  "stop web1") sleep 1; touch "$FAKE_DOCKER_SWITCH"; exit 0 ;;
+  "start web1") rm -f "$FAKE_DOCKER_SWITCH"; exit 0 ;;
+  "rename web1") printf '%s' "$3" >"$DOCKER_CONFIG/new-name"; exit 0 ;;
+  "rename job1")
+    echo "Error response from daemon: name $3 is already in use" >&2
+    exit 1
+    ;;
+  "start job1")
+    echo "Error response from daemon: port is already allocated" >&2
+    echo "Error: failed to start containers: job1" >&2
+    exit 1
+    ;;
+esac
+if [ "$1" = login ]; then
+  # Accepts one password and saves the name the way docker does.
+  user=${2#--username=}
+  password=$(cat)
+  if [ "$password" != "right password" ]; then
+    echo "Error response from daemon: login attempt to https://$4/v2/ failed with status: 401 Unauthorized" >&2
+    exit 1
+  fi
+  auth=$(printf '%s:%s' "$user" "$password" | base64)
+  printf '{"auths":{"%s":{"auth":"%s"}}}\n' "$4" "$auth" >"$DOCKER_CONFIG/config.json"
+  exit 0
+fi
+if [ "$1" = logout ]; then
+  echo '{"auths":{}}' >"$DOCKER_CONFIG/config.json"
+  exit 0
+fi
+web='"state":"running","status":"Up 2 hours"'
+if [ "${FAKE_DOCKER:-}" = watch ]; then
+  # The scenario writes the state of "web" into the switch file.
+  [ -s "$FAKE_DOCKER_SWITCH" ] && web=$(cat "$FAKE_DOCKER_SWITCH")
+elif [ "${FAKE_DOCKER:-}" != breaks-later ] && [ -e "${FAKE_DOCKER_SWITCH:-}" ]; then
+  web='"state":"exited","status":"Exited (0) 1 second ago"'
+fi
+
+case "$1 $2" in
+  "network ls") printf 'net1\nnet2\n' ;;
+  "network inspect")
+    echo '{"id":"net1","name":"bridge","driver":"bridge","internal":false,"labels":{},"subnets":[{"Subnet":"172.17.0.0/16"}]}'
+    echo '{"id":"net2","name":"demo_front","driver":"bridge","internal":true,"labels":{"com.docker.compose.project":"demo"},"subnets":null}'
+    [ -e "$DOCKER_CONFIG/network" ] &&
+      printf '{"id":"net3","name":"%s","driver":"bridge","internal":false,"labels":null,"subnets":[]}\n' "$(cat "$DOCKER_CONFIG/network")"
+    exit 0
+    ;;
+  "network create") printf '%s' "$3" >"$DOCKER_CONFIG/network" ;;
+  "network rm") [ "$3" = net3 ] && rm "$DOCKER_CONFIG/network" ;;
+  "container ls") echo '{"name":"web","networks":"bridge,demo_front"}' ;;
+  "image rm")
+    echo "Error response from daemon: conflict: unable to delete $3" >&2
+    exit 1
+    ;;
+  "info --format")
+    echo '{"ServerVersion":"29.0","Driver":"overlayfs","DockerRootDir":"/","NCPU":4,"MemTotal":8000000000,"OperatingSystem":"Test","KernelVersion":"6","LoggingDriver":"json-file"}'
+    ;;
+  "ps --all") printf 'web1\njob1\n' ;;
+  "inspect --type=container")
+    case "$3" in
+      *WorkingDir*) echo /srv/app ;;
+      *)
+        shift 3
+        [ "$#" -gt 0 ] || { echo "docker: requires at least 1 argument" >&2; exit 1; }
+        name=$(cat "$DOCKER_CONFIG/new-name" 2>/dev/null || echo web)
+        for id; do sed "s|\"Name\":\"/web\"|\"Name\":\"/$name\"|" "${0%/*}/inspect-$id.json"; done
+        ;;
+    esac
+    ;;
+  "logs --follow")
+    echo "first line"
+    echo "second line" >&2
+    exec sleep 60
+    ;;
+  "volume inspect") echo "$4" ;;
+  "run --rm")
+    # The helper that shows a volume: repeats its input and ends with it.
+    printf '%s\n' "$*" >"$DOCKER_CONFIG/helper"
+    cat
+    touch "$DOCKER_CONFIG/helper-ended"
+    ;;
+  "exec dsgui-volume-"*)
+    case "$3 $6 ${7:-}" in
+      "ls /volume ") printf 'dump.sql\nlogs/\nphoto.png\n' ;;
+      "ls /volume/logs ") printf 'today.log\n' ;;
+      "head -- /volume/dump.sql") echo "select 1;" ;;
+      "head -- /volume/photo.png") printf '\211PNG\0' ;;
+      *) echo "unexpected: $*" >&2; exit 1 ;;
+    esac
+    ;;
+  "exec web1")
+    if [ "$3" = ls ]; then
+      case "$6" in
+        /srv/app) printf 'readme.txt\nconf/\n' ;;
+        /srv) printf 'app/\n' ;;
+        *) echo "ls: $6: No such file or directory" >&2; exit 1 ;;
+      esac
+    else
+      shift 2
+      exec "$@"
+    fi
+    ;;
+  "cp --quiet") printf '%s %s\n' "$4" "$5" >>"$DOCKER_CONFIG/copied" ;;
+  "pull "*)
+    echo "Pulling $2"
+    printf '%s\n' "$2" >>"$DOCKER_CONFIG/pulled"
+    ;;
+  "compose ls") echo "[{\"Name\":\"demo\",\"Status\":\"running(1)\",\"ConfigFiles\":\"$DOCKER_CONFIG/compose.yml\"}]" ;;
+  "compose --file")
+    case "$*" in
+      *"config --variables"*)
+        # The real one also names optional variables.
+        sed -n 's/.*${\([A-Z_]*\):?}.*/"\1":{"Required":true}/p' | sort -u | paste -sd, | sed 's/.*/{&}/'
+        ;;
+      *" config --format json")
+        # Only as much as the judgement before the start needs.
+        if grep -q docker.sock "$3"; then
+          echo '{"services":{"web":{"volumes":[{"source":"/var/run/docker.sock"}],"ports":[{"published":"81"}]}}}'
+        else
+          echo '{}'
+        fi
+        ;;
+      *" config "*)
+        if grep -q broken; then
+          echo "services.web additional properties 'broken' not allowed" >&2
+          exit 1
+        fi
+        ;;
+      *" ps "*) echo web ;;
+      *" up "*)
+        echo "Container web Started"
+        cp "$3" "$DOCKER_CONFIG/started.yml"
+        ;;
+    esac
+    ;;
+  "build --check") cat >/dev/null ;;
+  "build --progress=plain")
+    echo "building $4"
+    printf '%s\n' "$*" >>"$DOCKER_CONFIG/built"
+    ;;
+  "image ls")
+    if [ "$3" = --no-trunc ]; then
+      printf 'app:one\tsha256:new\n'
+      exit 0
+    fi
+    echo '{"repository":"app","tag":"one","id":"b80f6f44cf51","size":"664kB","created":"2026-12-24 20:22:26 +0100 CET","containers":"1"}'
+    ;;
+  "ps -a")
+    [ -e "${FAKE_DOCKER_SWITCH:-}-removed" ] ||
+      echo '{"id":"web1","name":"'"$(cat "$DOCKER_CONFIG/new-name" 2>/dev/null || echo web)"'","image":"app:one",'"$web"',"ports":"127.0.0.1:80->80/tcp","project":"demo","created":"2026-12-24 20:22:27 +0100 CET","helper":""}'
+    # Made by the program itself to read a volume; must not be listed.
+    echo '{"id":"help1","name":"dsgui-volume-1","image":"app:one","state":"running","status":"Up 1 second","ports":"","project":"","created":"2026-12-24 20:22:27 +0100 CET","helper":"1"}'
+    echo '{"id":"job1","name":"job","image":"app:one","state":"exited","status":"Exited (3) 1 hour ago","ports":"","project":"","created":"2026-12-24 20:22:27 +0100 CET","helper":""}'
+    ;;
+  "volume ls")
+    echo '{"Driver":"local","Labels":"com.docker.compose.project=demo","Links":"N/A","Name":"demo_data","Size":"N/A"}'
+    echo '{"Driver":"local","Labels":"","Links":"N/A","Name":"unused","Size":"N/A"}'
+    ;;
+  "stats --no-stream")
+    for id; do :; done
+    if [ "$id" = "{{json .}}" ]; then
+      echo '{"Name":"web","BlockIO":"0B / 0B","CPUPerc":"12.50%","MemPerc":"50.00%","MemUsage":"32MiB / 64MiB","NetIO":"22.9kB / 1.68kB","PIDs":"3"}'
+    elif [ "$id" = web1 ]; then
+      echo '{"BlockIO":"61.4kB / 36.9kB","CPUPerc":"1.50%","MemPerc":"15.62%","MemUsage":"10MiB / 64MiB","NetIO":"22.9kB / 1.68kB","PIDs":"13"}'
+    else
+      echo '{"BlockIO":"0B / 0B","CPUPerc":"0.00%","MemPerc":"0.00%","MemUsage":"0B / 0B","NetIO":"0B / 0B","PIDs":"0"}'
+    fi
+    ;;
+  "buildx du")
+    if [ -e "$DOCKER_CONFIG/cache-cleared" ]; then
+      printf 'Reclaimable:\t0B\nTotal:\t\t0B\n'
+    else
+      printf 'Reclaimable:\t1.7MB\nTotal:\t\t1.78MB\n'
+    fi
+    ;;
+  "builder prune")
+    if [ ! -e "$DOCKER_CONFIG/cache-refused" ]; then
+      touch "$DOCKER_CONFIG/cache-refused"
+      echo "ERROR: the builder is busy" >&2
+      exit 1
+    fi
+    touch "$DOCKER_CONFIG/cache-cleared"
+    printf 'ID\tRECLAIMABLE\tSIZE\nabc\ttrue\t1.78MB\nTotal:\t1.78MB\n'
+    ;;
+  "events --format")
+    [ "${FAKE_DOCKER:-}" = watch ] || stuck
+    # Repeats the lines of the events file and follows it, until "disconnect".
+    events="$FAKE_DOCKER_SWITCH-events"
+    touch "$events"
+    seen=0
+    while [ -e "$events" ]; do
+      count=0
+      while read -r line; do
+        if [ "$line" = disconnect ]; then
+          : >"$events"
+          exit 1
+        fi
+        count=$((count + 1))
+        [ "$count" -le "$seen" ] && continue
+        printf '%s\n' "$line"
+        seen=$count
+      done <"$events"
+      sleep 0.1
+    done
+    ;;
+  "system df")
+    if [ "$3" = --format ]; then
+      echo '{"Active":"1","Reclaimable":"2MB (66%)","Size":"3MB","TotalCount":"2","Type":"Images"}'
+      echo '{"Active":"0","Reclaimable":"1MB","Size":"1MB","TotalCount":"4","Type":"Build Cache"}'
+      exit 0
+    fi
+    [ "${FAKE_DOCKER:-}" = tools ] && more=',{"Driver":"local","Labels":"","Links":"0","Name":"3f2a9c1be07d4458a6120f9be3c7d8514e6fa0b2c93d7e18f5a4b6c0d9e2f731","Size":"0B"}'
+    echo '[{"Driver":"local","Labels":"com.docker.compose.project=demo","Links":"1","Name":"demo_data","Size":"3MB"},{"Driver":"local","Labels":"","Links":"0","Name":"unused","Size":"0B"}'"${more:-}]"
+    ;;
+  *)
+    echo "fake docker: unexpected command: $*" >&2
+    exit 1
+    ;;
+esac

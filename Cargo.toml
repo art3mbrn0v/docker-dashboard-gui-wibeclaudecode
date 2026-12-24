@@ -1,0 +1,23 @@
+[package]
+name = "docker-service-gui"
+version = "0.4.0"
+edition = "2024"
+rust-version = "1.92"
+description = "Desktop window for Docker on this machine"
+publish = false
+
+[dependencies]
+# GTK itself comes re-exported as adw::gtk, so the two always match.
+# The feature flags name the versions shipped with Debian 13.
+adw = { package = "libadwaita", version = "0.9.2", features = ["v1_7", "gtk_v4_18"] }
+glib-unix = "0.22"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+serde_norway = "0.9.42"
+vte4 = { version = "0.10.0", features = ["v0_80", "gtk_v4_18"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }

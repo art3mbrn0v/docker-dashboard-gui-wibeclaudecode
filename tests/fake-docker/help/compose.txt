@@ -1,0 +1,11 @@
+Usage:  docker compose [OPTIONS] COMMAND
+
+Define and run multi-container applications with Docker
+
+Options:
+  -f, --file stringArray           Compose configuration files
+      --progress string            Set type of progress output
+
+Commands:
+  down        Stop and remove containers, networks
+  up          Create and start containers
